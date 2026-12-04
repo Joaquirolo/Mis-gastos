@@ -32,8 +32,14 @@ const METODOS = ['Efectivo', 'Yape/Tarjeta'];
 const unificar = m => (m === 'Yape' || m === 'Tarjeta') ? 'Yape/Tarjeta' : m;
 const metodoDe = m => unificar(m.metodo) || 'Sin especificar';
 
-const PALETA_MAX = 10; // cuántas categorías distintas se muestran antes de agrupar el resto en "Otros (agrupados)"
 const COLOR_OTROS = '#6b7280';
+const COLOR_METODO = { 'Efectivo': '#ff8a95', 'Yape/Tarjeta': '#e11d2e', 'Sin especificar': '#6b7280' };
+const COLOR_BORDE = { 'Efectivo': '#22c55e', 'Yape/Tarjeta': '#e11d2e', 'Sin especificar': '#6b7280' };
+const ICONO_METODO = { 'Efectivo': ICONOS.wallet, 'Yape/Tarjeta': ICONOS.card, 'Sin especificar': ICONOS.coins };
+const LINEA_ROJA = '#ff4d5e';
+const LINEA_VERDE = '#22c55e';
+const PALETA_MAX = 10; // cuántas categorías distintas se muestran antes de agrupar el resto en "Otros (agrupados)"
+
 function colorPorIndice(i) {
   // Reparte los colores dentro de un arco cálido acorde a la paleta de la app
   // (púrpura → rojo → naranja → dorado), usando proporción áurea para que no se agrupen ni se repitan.
@@ -43,17 +49,13 @@ function colorPorIndice(i) {
   const light = 54 + ((i + 1) % 3) * 6;
   return `hsl(${hue}, ${sat}%, ${light}%)`;
 }
-const COLOR_METODO = { 'Efectivo': '#ff8a95', 'Yape/Tarjeta': '#e11d2e', 'Sin especificar': '#6b7280' };
-const COLOR_BORDE = { 'Efectivo': '#22c55e', 'Yape/Tarjeta': '#e11d2e', 'Sin especificar': '#6b7280' };
-const ICONO_METODO = { 'Efectivo': ICONOS.wallet, 'Yape/Tarjeta': ICONOS.card, 'Sin especificar': ICONOS.coins };
-const LINEA_ROJA = '#ff4d5e';
-const LINEA_VERDE = '#22c55e';
 
 let movimientos = leer('movimientos', []);
 let etiquetas = leer('etiquetas', ['Comida', 'Transporte', 'Universidad', 'Ocio', 'Deportes']);
 let presupuestos = leer('presupuestos', {});
 let recurrentes = leer('recurrentes', []);
 let metas = leer('metas', []);
+let deudas = leer('deudas', []);
 let ahorroMensual = leer('ahorroMensual', { monto: 0, metodo: '', dia: 1, ultimo: '', creada: '' });
 
 const soles = n => 'S/ ' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -65,8 +67,9 @@ function guardarConfig() {
   guardar('presupuestos', presupuestos);
   guardar('recurrentes', recurrentes);
   guardar('metas', metas);
+  guardar('deudas', deudas);
   guardar('ahorroMensual', ahorroMensual);
-  window.nube?.guardarConfig?.({ etiquetas, presupuestos, recurrentes, metas, ahorroMensual });
+  window.nube?.guardarConfig?.({ etiquetas, presupuestos, recurrentes, metas, deudas, ahorroMensual });
 }
 const nubeGuardarMov = m => window.nube?.guardarMov?.(m);
 const nubeBorrarMov = id => window.nube?.borrarMov?.(id);
@@ -90,7 +93,7 @@ function migrarMetodos() {
   if (cambioRec) guardarConfig();
 }
 
-window.obtenerDatos = () => ({ movimientos, etiquetas, presupuestos, recurrentes, metas });
+window.obtenerDatos = () => ({ movimientos, etiquetas, presupuestos, recurrentes, metas, deudas, ahorroMensual });
 
 window.aplicarNube = function (d) {
   if (d.movimientos) {
@@ -103,11 +106,13 @@ window.aplicarNube = function (d) {
     presupuestos = c.presupuestos || {};
     recurrentes = c.recurrentes || [];
     metas = c.metas || [];
+    deudas = c.deudas || [];
     ahorroMensual = c.ahorroMensual || { monto: 0, metodo: '', dia: 1, ultimo: '', creada: '' };
     guardar('etiquetas', etiquetas);
     guardar('presupuestos', presupuestos);
     guardar('recurrentes', recurrentes);
     guardar('metas', metas);
+    guardar('deudas', deudas);
     guardar('ahorroMensual', ahorroMensual);
     pintarEtiquetas();
   }
@@ -128,7 +133,7 @@ async function revisarRespaldoSemanal() {
   try {
     const necesita = await window.nube.necesitaRespaldoSemanal();
     if (necesita) {
-      await window.nube.guardarRespaldoSemanal({ movimientos, etiquetas, presupuestos, recurrentes, metas, ahorroMensual });
+      await window.nube.guardarRespaldoSemanal({ movimientos, etiquetas, presupuestos, recurrentes, metas, deudas, ahorroMensual });
     }
   } catch (e) {
     console.error(e);
@@ -217,6 +222,12 @@ const btnCancelarEdicion = document.getElementById('btnCancelarEdicion');
 const avisoEdicion = document.getElementById('avisoEdicion');
 document.getElementById('fecha').value = hoy();
 
+document.getElementById('btnNuevo').addEventListener('click', () => {
+  irA('inicio');
+  form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => document.getElementById('monto').focus(), 400);
+});
+
 // ---------- Calculadora para el campo Monto ----------
 let calcExpresion = '0';
 
@@ -302,11 +313,6 @@ document.addEventListener('keydown', e => {
     document.querySelector('.calc-btn[data-calc="limpiar"]').click();
     e.preventDefault();
   }
-});
-document.getElementById('btnNuevo').addEventListener('click', () => {
-  irA('inicio');
-  form.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  setTimeout(() => document.getElementById('monto').focus(), 400);
 });
 
 function pintarEtiquetas() {
@@ -587,44 +593,137 @@ document.getElementById('formMeta').addEventListener('submit', e => {
 });
 
 function aportarMeta(id) {
-  const txt = prompt('¿Cuánto quieres aportar? (usa un número negativo para retirar)');
-  const n = parseFloat(txt);
-  if (!txt || isNaN(n)) return;
+  const txt = prompt('¿Cuánto quieres aportar a esta meta? (en soles)');
+  const monto = parseFloat(txt);
+  if (!txt || isNaN(monto) || monto <= 0) return;
   const meta = metas.find(m => m.id === id);
-  meta.ahorrado = Math.max(0, meta.ahorrado + n);
-  guardarConfig();
-  pintarMetas();
+  if (!meta) return;
+
+  const metodoTxt = prompt('¿Con qué método? Escribe "Efectivo" o "Yape/Tarjeta"', METODOS[0]);
+  if (metodoTxt === null) return;
+  const metodo = METODOS.includes(unificar(metodoTxt.trim())) ? unificar(metodoTxt.trim()) : METODOS[0];
+
+  const mov = {
+    id: String(Date.now()),
+    tipo: 'gasto',
+    monto,
+    etiqueta: meta.nombre,
+    metodo,
+    fecha: hoy(),
+    nota: `Aporte a meta: ${meta.nombre}`,
+    metaId: meta.id
+  };
+  movimientos.push(mov);
+  guardar('movimientos', movimientos);
+  nubeGuardarMov(mov);
+  pintar();
 }
 
 function borrarMeta(id) {
-  if (!confirm('¿Eliminar esta meta?')) return;
+  if (!confirm('¿Eliminar esta meta? (los movimientos ya registrados no se borran)')) return;
   metas = metas.filter(m => m.id !== id);
   guardarConfig();
   pintarMetas();
 }
 
 function pintarMetas() {
-  document.getElementById('metasLista').innerHTML = metas.length ? metas.map(m => {
-    const pct = Math.round(m.ahorrado / m.objetivo * 100);
-    const completa = m.ahorrado >= m.objetivo;
-    const faltan = Math.max(0, m.objetivo - m.ahorrado);
+  document.getElementById('metasLista').innerHTML = metas.length ? metas.map(meta => {
+    const real = movimientos.filter(mv => mv.metaId === meta.id).reduce((s, mv) => s + mv.monto, 0);
+    const ahorrado = (meta.ahorrado || 0) + real;
+    const pct = Math.round(ahorrado / meta.objetivo * 100);
+    const completa = ahorrado >= meta.objetivo;
+    const faltan = Math.max(0, meta.objetivo - ahorrado);
     return `
       <div class="pres meta">
         <div class="top">
-          <strong>${m.nombre}</strong>
-          <button onclick="borrarMeta(${m.id})" title="Eliminar">×</button>
+          <strong>${meta.nombre}</strong>
+          <button onclick="borrarMeta(${meta.id})" title="Eliminar">×</button>
         </div>
         <div class="fondo"><div class="relleno ${completa ? 'completa' : ''}" style="width:${Math.min(pct, 100)}%"></div></div>
         <div class="detalle">
-          <span>${soles(m.ahorrado)} de ${soles(m.objetivo)} · ${pct}%</span>
+          <span>${soles(ahorrado)} de ${soles(meta.objetivo)} · ${pct}%</span>
           <span>${completa ? '🎉 ¡Meta lograda!' : 'Faltan ' + soles(faltan)}</span>
         </div>
-        ${m.fecha ? `<small>Fecha límite: ${m.fecha}</small>` : ''}
+        ${meta.fecha ? `<small>Fecha límite: ${meta.fecha}</small>` : ''}
         <div class="acciones">
-          <button class="aportar" onclick="aportarMeta(${m.id})">+ Aportar</button>
+          <button class="aportar" onclick="aportarMeta(${meta.id})">+ Aportar</button>
         </div>
       </div>`;
   }).join('') : '<p class="vacio">Aún no tienes metas. Crea la primera arriba.</p>';
+}
+
+document.getElementById('formDeuda').addEventListener('submit', e => {
+  e.preventDefault();
+  deudas.push({
+    id: Date.now(),
+    nombre: document.getElementById('deudaNombre').value.trim(),
+    objetivo: parseFloat(document.getElementById('deudaObjetivo').value),
+    fecha: document.getElementById('deudaFecha').value
+  });
+  guardarConfig();
+  e.target.reset();
+  pintarDeudas();
+});
+
+function aportarDeuda(id) {
+  const txt = prompt('¿Cuánto vas a pagar de esta deuda? (en soles)');
+  const monto = parseFloat(txt);
+  if (!txt || isNaN(monto) || monto <= 0) return;
+  const deuda = deudas.find(d => d.id === id);
+  if (!deuda) return;
+
+  const metodoTxt = prompt('¿Con qué método? Escribe "Efectivo" o "Yape/Tarjeta"', METODOS[0]);
+  if (metodoTxt === null) return;
+  const metodo = METODOS.includes(unificar(metodoTxt.trim())) ? unificar(metodoTxt.trim()) : METODOS[0];
+
+  const mov = {
+    id: String(Date.now()),
+    tipo: 'gasto',
+    monto,
+    etiqueta: deuda.nombre,
+    metodo,
+    fecha: hoy(),
+    nota: `Pago de deuda: ${deuda.nombre}`,
+    deudaId: deuda.id
+  };
+  movimientos.push(mov);
+  guardar('movimientos', movimientos);
+  nubeGuardarMov(mov);
+  pintar();
+}
+
+function borrarDeuda(id) {
+  if (!confirm('¿Eliminar esta deuda? (los movimientos ya registrados no se borran)')) return;
+  deudas = deudas.filter(d => d.id !== id);
+  guardarConfig();
+  pintarDeudas();
+}
+
+function pintarDeudas() {
+  const cont = document.getElementById('deudasLista');
+  if (!cont) return;
+  cont.innerHTML = deudas.length ? deudas.map(deuda => {
+    const pagado = movimientos.filter(mv => mv.deudaId === deuda.id).reduce((s, mv) => s + mv.monto, 0);
+    const pct = Math.round(pagado / deuda.objetivo * 100);
+    const completa = pagado >= deuda.objetivo;
+    const faltan = Math.max(0, deuda.objetivo - pagado);
+    return `
+      <div class="pres meta">
+        <div class="top">
+          <strong>${deuda.nombre}</strong>
+          <button onclick="borrarDeuda(${deuda.id})" title="Eliminar">×</button>
+        </div>
+        <div class="fondo"><div class="relleno ${completa ? 'completa' : ''}" style="width:${Math.min(pct, 100)}%"></div></div>
+        <div class="detalle">
+          <span>${soles(pagado)} de ${soles(deuda.objetivo)} · ${pct}%</span>
+          <span>${completa ? '🎉 ¡Deuda saldada!' : 'Faltan ' + soles(faltan)}</span>
+        </div>
+        ${deuda.fecha ? `<small>Fecha límite: ${deuda.fecha}</small>` : ''}
+        <div class="acciones">
+          <button class="aportar" onclick="aportarDeuda(${deuda.id})">+ Aportar</button>
+        </div>
+      </div>`;
+  }).join('') : '<p class="vacio">Aún no tienes deudas registradas. Agrega la primera arriba.</p>';
 }
 
 // ---------- Ahorro mensual (general, no ligado a una meta) ----------
@@ -784,7 +883,11 @@ document.getElementById('btnExcel').addEventListener('click', () => {
   wsPres['!cols'] = [{ wch: 16 }, { wch: 20 }, { wch: 22 }, { wch: 14 }];
 
   const hojaMetas = [['Meta', 'Objetivo (S/)', 'Ahorrado (S/)', 'Avance (%)', 'Fecha límite']]
-    .concat(metas.map(m => [m.nombre, m.objetivo, m.ahorrado, Math.round(m.ahorrado / m.objetivo * 100), m.fecha || '']));
+    .concat(metas.map(m => {
+      const real = movimientos.filter(mv => mv.metaId === m.id).reduce((s, mv) => s + mv.monto, 0);
+      const ahorrado = (m.ahorrado || 0) + real;
+      return [m.nombre, m.objetivo, ahorrado, Math.round(ahorrado / m.objetivo * 100), m.fecha || ''];
+    }));
   const wsMetas = XLSX.utils.aoa_to_sheet(hojaMetas);
   wsMetas['!cols'] = [{ wch: 20 }, { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 14 }];
 
@@ -796,7 +899,7 @@ document.getElementById('btnExcel').addEventListener('click', () => {
 });
 
 document.getElementById('btnRespaldo').addEventListener('click', () => {
-  const datos = { app: 'mis-gastos', version: 1, fecha: hoy(), movimientos, etiquetas, presupuestos, recurrentes, metas };
+  const datos = { app: 'mis-gastos', version: 1, fecha: hoy(), movimientos, etiquetas, presupuestos, recurrentes, metas, deudas, ahorroMensual };
   descargar(`respaldo-mis-gastos-${hoy()}.json`, JSON.stringify(datos, null, 2), 'application/json');
 });
 
@@ -815,10 +918,11 @@ document.getElementById('btnRespaldoNube').addEventListener('click', async () =>
   presupuestos = r.presupuestos || {};
   recurrentes = r.recurrentes || [];
   metas = r.metas || [];
+  deudas = r.deudas || [];
   ahorroMensual = r.ahorroMensual || { monto: 0, metodo: '', dia: 1, ultimo: '', creada: '' };
   guardar('movimientos', movimientos);
   guardarConfig();
-  try { await window.nube.reemplazarTodo(movimientos, { etiquetas, presupuestos, recurrentes, metas, ahorroMensual }); } catch (e) { console.error(e); }
+  try { await window.nube.reemplazarTodo(movimientos, { etiquetas, presupuestos, recurrentes, metas, deudas, ahorroMensual }); } catch (e) { console.error(e); }
   location.reload();
 });
 
@@ -842,13 +946,17 @@ document.getElementById('archivoRespaldo').addEventListener('change', e => {
       etiquetas: d.etiquetas && d.etiquetas.length ? d.etiquetas : etiquetas,
       presupuestos: d.presupuestos || {},
       recurrentes: d.recurrentes || [],
-      metas: d.metas || []
+      metas: d.metas || [],
+      deudas: d.deudas || [],
+      ahorroMensual: d.ahorroMensual || { monto: 0, metodo: '', dia: 1, ultimo: '', creada: '' }
     };
     guardar('movimientos', d.movimientos);
     guardar('etiquetas', cfg.etiquetas);
     guardar('presupuestos', cfg.presupuestos);
     guardar('recurrentes', cfg.recurrentes);
     guardar('metas', cfg.metas);
+    guardar('deudas', cfg.deudas);
+    guardar('ahorroMensual', cfg.ahorroMensual);
 
     if (window.nube?.activo) {
       try { await window.nube.reemplazarTodo(d.movimientos, cfg); } catch (err) { console.error(err); }
@@ -919,6 +1027,27 @@ function spark(vals, color) {
   </svg>`;
 }
 
+function miniSpark(vals, color) {
+  if (!vals.length) vals = [0, 0];
+  if (vals.length < 2) vals = [vals[0], vals[0]];
+  const W = 120, H = 40, pad = 5;
+  const min = Math.min(...vals), max = Math.max(...vals);
+  const pts = vals.map((v, i) => [
+    i / (vals.length - 1) * W,
+    max === min ? H / 2 : H - pad - (v - min) / (max - min) * (H - 2 * pad)
+  ]);
+  let d = `M ${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+    const mx = (x0 + x1) / 2;
+    d += ` C ${mx} ${y0}, ${mx} ${y1}, ${x1} ${y1}`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%; height:100%; display:block;">
+    <path d="${d} L ${W} ${H} L 0 ${H} Z" fill="${color}" fill-opacity="0.15"/>
+    <path d="${d}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/>
+  </svg>`;
+}
+
 function tendencia(actual, previo, subeEsBueno) {
   if (!previo) return ['', ''];
   const pct = Math.round((actual - previo) / previo * 100);
@@ -959,7 +1088,7 @@ function pintar() {
   document.getElementById('totalGastos').textContent = soles(gas);
   document.getElementById('saldo').textContent = soles(saldoAcumulado);
 
-    const ahorroPeriodo = delPeriodo.filter(m => m.tipo === 'ahorro').reduce((s, m) => s + m.monto, 0);
+  const ahorroPeriodo = delPeriodo.filter(m => m.tipo === 'ahorro').reduce((s, m) => s + m.monto, 0);
   const ahorroTotalAcum = hastaAhora.filter(m => m.tipo === 'ahorro').reduce((s, m) => s + m.monto, 0);
   const elResumenAhorros = document.getElementById('resumenAhorros');
   if (elResumenAhorros) {
@@ -993,6 +1122,7 @@ function pintar() {
         <div style="height:40px; margin-top:4px; width:100%; overflow:hidden; border-radius:8px; position:relative;">${miniSpark(sparkAhorro, AMBAR)}</div>
       </div>`;
   }
+
   const refAnt = new Date(ref);
   desplazar(refAnt, -1);
   const [aIni, aFin] = rango(refAnt);
@@ -1065,79 +1195,8 @@ function pintar() {
   pintarPresupuestos();
   pintarRecurrentes();
   pintarMetas();
+  pintarDeudas();
   pintarAhorroMensual();
-  pintarTendenciaCategorias();
-}
-function miniSpark(vals, color) {
-  if (!vals.length) vals = [0, 0];
-  if (vals.length < 2) vals = [vals[0], vals[0]];
-  const W = 120, H = 40, pad = 5;
-  const min = Math.min(...vals), max = Math.max(...vals);
-  const pts = vals.map((v, i) => [
-    i / (vals.length - 1) * W,
-    max === min ? H / 2 : H - pad - (v - min) / (max - min) * (H - 2 * pad)
-  ]);
-  let d = `M ${pts[0][0]} ${pts[0][1]}`;
-  for (let i = 1; i < pts.length; i++) {
-    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
-    const mx = (x0 + x1) / 2;
-    d += ` C ${mx} ${y0}, ${mx} ${y1}, ${x1} ${y1}`;
-  }
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%; height:100%; display:block;">
-    <path d="${d} L ${W} ${H} L 0 ${H} Z" fill="${color}" fill-opacity="0.15"/>
-    <path d="${d}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/>
-  </svg>`;
-}
-function pintarTendenciaCategorias() {
-  const cont = document.getElementById('tendenciaCategorias');
-  if (!cont) return;
-
-  const ahora = new Date();
-  const meses = [];
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(ahora.getFullYear(), ahora.getMonth() - i, 1);
-    meses.push({
-      ym: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
-      etiqueta: d.toLocaleDateString('es-PE', { month: 'short' })
-    });
-  }
-
-  const porEtiquetaMes = {};
-  movimientos.filter(m => m.tipo === 'gasto').forEach(m => {
-    const ym = m.fecha.slice(0, 7);
-    if (!meses.some(x => x.ym === ym)) return;
-    porEtiquetaMes[m.etiqueta] = porEtiquetaMes[m.etiqueta] || {};
-    porEtiquetaMes[m.etiqueta][ym] = (porEtiquetaMes[m.etiqueta][ym] || 0) + m.monto;
-  });
-
-  const filas = Object.entries(porEtiquetaMes).map(([et, porMes]) => {
-    const valores = meses.map(m => porMes[m.ym] || 0);
-    const total = valores.reduce((s, v) => s + v, 0);
-    return { et, valores, total };
-  }).filter(f => f.total > 0).sort((a, b) => b.total - a.total).slice(0, 6);
-
-  if (!filas.length) {
-    cont.innerHTML = '<p class="vacio">Aún no hay suficiente historial para comparar (necesitas movimientos en varios meses).</p>';
-    return;
-  }
-
-  cont.innerHTML = filas.map(f => {
-    const subir = f.valores[3] > 0 && f.valores[4] > f.valores[3] && f.valores[5] > f.valores[4];
-    const max = Math.max(...f.valores, 1);
-    const barras = f.valores.map((v, i) => `
-      <div style="display:flex; flex-direction:column; align-items:center; gap:4px; flex:1;">
-        <div style="width:100%; max-width:20px; height:${Math.max(4, Math.round(v / max * 48))}px; background:${subir ? '#ff6b78' : '#e11d2e'}; border-radius:4px 4px 0 0;" title="${soles(v)}"></div>
-        <small style="font-size:11px; opacity:.7;">${meses[i].etiqueta}</small>
-      </div>`).join('');
-    return `
-      <div style="margin-bottom:16px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-          <strong>${f.et}</strong>
-          ${subir ? '<small style="color:#ff6b78; font-weight:600;">↑ Subiendo 3 meses seguidos</small>' : ''}
-        </div>
-        <div style="display:flex; gap:6px; align-items:flex-end; height:64px;">${barras}</div>
-      </div>`;
-  }).join('');
 }
 
 let calRef = new Date();
