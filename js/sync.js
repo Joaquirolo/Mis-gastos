@@ -118,7 +118,9 @@ function fusionarConfig(local, nube) {
     etiquetas: [...new Set([...(nube.etiquetas || []), ...(local.etiquetas || [])])],
     presupuestos: { ...local.presupuestos, ...(nube.presupuestos || {}) },
     recurrentes: porId(local.recurrentes, nube.recurrentes),
-    metas: porId(local.metas, nube.metas)
+    metas: porId(local.metas, nube.metas),
+    deudas: porId(local.deudas, nube.deudas),
+    ahorroMensual: nube.ahorroMensual || local.ahorroMensual
   };
 }
 
@@ -136,7 +138,7 @@ async function primeraFusion() {
       .map(m => b => b.set(doc(refMovs(), String(m.id)), limpiar(m)));
 
     const cfg = fusionarConfig(
-      { etiquetas: datos.etiquetas, presupuestos: datos.presupuestos, recurrentes: datos.recurrentes, metas: datos.metas },
+      { etiquetas: datos.etiquetas, presupuestos: datos.presupuestos, recurrentes: datos.recurrentes, metas: datos.metas, deudas: datos.deudas, ahorroMensual: datos.ahorroMensual },
       snapCfg.exists() ? snapCfg.data() : null
     );
     ops.push(b => b.set(refConfig(), { ...limpiar(cfg), actualizado: Date.now() }));
