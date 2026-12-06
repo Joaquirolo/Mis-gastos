@@ -116,6 +116,11 @@
           <label><input type="radio" name="tipo" value="gasto" checked> Gasto</label>
           <label><input type="radio" name="tipo" value="ingreso"> Ingreso</label>
         </div>
+        <label class="campo" style="display:flex; align-items:center; gap:8px; flex-direction:row;">
+          <input type="checkbox" id="aportarMetaCheck" style="width:auto;">
+          <span>Aportar a una meta</span>
+        </label>
+        <select id="aportarMetaSelect" hidden></select>
         <div style="display:flex; gap:8px; align-items:stretch;">
           <input type="number" id="monto" step="0.01" min="0" placeholder="Monto (S/)" required style="flex:1;">
           <button type="button" id="btnCalculadora" aria-label="Abrir calculadora" style="flex-shrink:0; width:48px; border-radius:12px; border:1px solid rgba(255,255,255,.15); background:#1f1f24; color:#fff; font-size:1.2em;">🧮</button>
@@ -281,6 +286,17 @@
       <div class="calc-acciones">
         <button type="button" class="principal" id="btnUsarCalculadora" style="flex:1;">Usar este monto</button>
         <button type="button" class="secundario" id="btnCerrarCalculadora" style="flex:1;">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="calc-overlay" id="modalMetodo">
+    <div class="calc-caja">
+      <h3 style="margin:0 0 12px;">¿Con qué método?</h3>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <button type="button" class="principal" data-metodo="Efectivo">Efectivo</button>
+        <button type="button" class="principal" data-metodo="Yape/Tarjeta">Yape/Tarjeta</button>
+        <button type="button" class="secundario" id="btnCancelarMetodo">Cancelar</button>
       </div>
     </div>
   </div>
