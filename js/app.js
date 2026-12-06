@@ -140,6 +140,37 @@ async function revisarRespaldoSemanal() {
   }
 }
 
+// ---------- Selector de método de pago con botones ----------
+function elegirMetodo() {
+  return new Promise(resolve => {
+    const modal = document.getElementById('modalMetodo');
+    modal.classList.add('abierto');
+
+    function limpiar() {
+      modal.classList.remove('abierto');
+      modal.querySelectorAll('[data-metodo]').forEach(b => b.removeEventListener('click', onClick));
+      document.getElementById('btnCancelarMetodo').removeEventListener('click', onCancel);
+      modal.removeEventListener('click', onOverlay);
+    }
+    function onClick(e) {
+      const m = e.currentTarget.dataset.metodo;
+      limpiar();
+      resolve(m);
+    }
+    function onCancel() {
+      limpiar();
+      resolve(null);
+    }
+    function onOverlay(e) {
+      if (e.target.id === 'modalMetodo') { limpiar(); resolve(null); }
+    }
+
+    modal.querySelectorAll('[data-metodo]').forEach(b => b.addEventListener('click', onClick));
+    document.getElementById('btnCancelarMetodo').addEventListener('click', onCancel);
+    modal.addEventListener('click', onOverlay);
+  });
+}
+
 let periodo = 'mes';
 let ref = new Date();
 
@@ -220,12 +251,32 @@ const lista = document.getElementById('lista');
 const btnGuardarMov = document.getElementById('btnGuardarMov');
 const btnCancelarEdicion = document.getElementById('btnCancelarEdicion');
 const avisoEdicion = document.getElementById('avisoEdicion');
+const checkAportarMeta = document.getElementById('aportarMetaCheck');
+const selAportarMeta = document.getElementById('aportarMetaSelect');
+const divTipo = form.querySelector('.tipo');
 document.getElementById('fecha').value = hoy();
 
 document.getElementById('btnNuevo').addEventListener('click', () => {
   irA('inicio');
   form.scrollIntoView({ behavior: 'smooth', block: 'center' });
   setTimeout(() => document.getElementById('monto').focus(), 400);
+});
+
+function pintarSelectMetas() {
+  selAportarMeta.innerHTML = metas.map(m => `<option value="${m.id}">${m.nombre}</option>`).join('');
+}
+
+checkAportarMeta.addEventListener('change', () => {
+  const activo = checkAportarMeta.checked;
+  if (activo && !metas.length) {
+    alert('Primero crea una meta en la sección "Metas".');
+    checkAportarMeta.checked = false;
+    return;
+  }
+  if (activo) pintarSelectMetas();
+  selAportarMeta.hidden = !activo;
+  divTipo.style.display = activo ? 'none' : '';
+  document.getElementById('filaEtiqueta').style.display = activo ? 'none' : (form.tipo.value === 'ingreso' ? 'none' : '');
 });
 
 // ---------- Calculadora para el campo Monto ----------
@@ -344,7 +395,9 @@ document.getElementById('btnNuevaEtiqueta').addEventListener('click', () => {
 
 function actualizarCampos() {
   const esIngreso = form.tipo.value === 'ingreso';
-  document.getElementById('filaEtiqueta').style.display = esIngreso ? 'none' : '';
+  if (!checkAportarMeta.checked) {
+    document.getElementById('filaEtiqueta').style.display = esIngreso ? 'none' : '';
+  }
   const esIngresoRec = document.querySelector('input[name="tiporec"]:checked').value === 'ingreso';
   selRecEtiqueta.style.display = esIngresoRec ? 'none' : '';
 }
@@ -358,6 +411,9 @@ function terminarEdicion() {
   editandoId = null;
   form.reset();
   document.getElementById('fecha').value = hoy();
+  checkAportarMeta.checked = false;
+  selAportarMeta.hidden = true;
+  divTipo.style.display = '';
   pintarEtiquetas();
   pintarMetodos();
   actualizarCampos();
@@ -373,6 +429,9 @@ function editarMov(id) {
   irA('inicio');
 
   editandoId = String(m.id);
+  checkAportarMeta.checked = false;
+  selAportarMeta.hidden = true;
+  divTipo.style.display = '';
   const metodoActual = unificar(m.metodo);
   pintarEtiquetas();
   pintarMetodos(metodoActual ? (METODOS.includes(metodoActual) ? undefined : metodoActual) : '');
@@ -400,15 +459,21 @@ btnCancelarEdicion.addEventListener('click', terminarEdicion);
 
 form.addEventListener('submit', e => {
   e.preventDefault();
-  const tipo = form.tipo.value;
+
+  const aportaMeta = checkAportarMeta.checked;
+  const metaElegida = aportaMeta ? metas.find(m => m.id === parseInt(selAportarMeta.value)) : null;
+  if (aportaMeta && !metaElegida) { alert('Elige una meta válida.'); return; }
+
+  const tipo = aportaMeta ? 'gasto' : form.tipo.value;
   const datos = {
     tipo,
     monto: parseFloat(document.getElementById('monto').value),
-    etiqueta: tipo === 'ingreso' ? 'Ingreso' : selEtiqueta.value,
+    etiqueta: aportaMeta ? metaElegida.nombre : (tipo === 'ingreso' ? 'Ingreso' : selEtiqueta.value),
     metodo: selMetodo.value,
     fecha: document.getElementById('fecha').value,
-    nota: document.getElementById('nota').value
+    nota: document.getElementById('nota').value || (aportaMeta ? `Aporte a meta: ${metaElegida.nombre}` : '')
   };
+  if (aportaMeta) datos.metaId = metaElegida.id;
 
   let mov;
   const i = editandoId ? movimientos.findIndex(x => String(x.id) === editandoId) : -1;
@@ -424,7 +489,7 @@ form.addEventListener('submit', e => {
   nubeGuardarMov(mov);
   terminarEdicion();
   pintar();
-  avisarPresupuesto(mov);
+  if (!aportaMeta) avisarPresupuesto(mov);
 });
 
 function eliminar(id) {
@@ -592,16 +657,15 @@ document.getElementById('formMeta').addEventListener('submit', e => {
   pintarMetas();
 });
 
-function aportarMeta(id) {
+async function aportarMeta(id) {
   const txt = prompt('¿Cuánto quieres aportar a esta meta? (en soles)');
   const monto = parseFloat(txt);
   if (!txt || isNaN(monto) || monto <= 0) return;
   const meta = metas.find(m => m.id === id);
   if (!meta) return;
 
-  const metodoTxt = prompt('¿Con qué método? Escribe "Efectivo" o "Yape/Tarjeta"', METODOS[0]);
-  if (metodoTxt === null) return;
-  const metodo = METODOS.includes(unificar(metodoTxt.trim())) ? unificar(metodoTxt.trim()) : METODOS[0];
+  const metodo = await elegirMetodo();
+  if (!metodo) return;
 
   const mov = {
     id: String(Date.now()),
@@ -628,11 +692,23 @@ function borrarMeta(id) {
 
 function pintarMetas() {
   document.getElementById('metasLista').innerHTML = metas.length ? metas.map(meta => {
-    const real = movimientos.filter(mv => mv.metaId === meta.id).reduce((s, mv) => s + mv.monto, 0);
+    const movsMeta = movimientos.filter(mv => mv.metaId === meta.id).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const real = movsMeta.reduce((s, mv) => s + mv.monto, 0);
     const ahorrado = (meta.ahorrado || 0) + real;
     const pct = Math.round(ahorrado / meta.objetivo * 100);
     const completa = ahorrado >= meta.objetivo;
     const faltan = Math.max(0, meta.objetivo - ahorrado);
+    const listaMovs = movsMeta.length ? `
+      <div style="margin-top:10px; border-top:1px solid rgba(255,255,255,.08); padding-top:8px; display:flex; flex-direction:column; gap:6px;">
+        ${movsMeta.map(mv => `
+          <div style="display:flex; justify-content:space-between; align-items:center; font-size:.85em; opacity:.85;">
+            <span>${mv.fecha} · ${soles(mv.monto)}${mv.metodo ? ' · ' + unificar(mv.metodo) : ''}</span>
+            <span>
+              <button onclick="editarMov('${mv.id}')" title="Editar" style="background:none; border:none; color:inherit; cursor:pointer;">✎</button>
+              <button onclick="eliminar('${mv.id}')" title="Eliminar" style="background:none; border:none; color:inherit; cursor:pointer;">×</button>
+            </span>
+          </div>`).join('')}
+      </div>` : '';
     return `
       <div class="pres meta">
         <div class="top">
@@ -648,6 +724,7 @@ function pintarMetas() {
         <div class="acciones">
           <button class="aportar" onclick="aportarMeta(${meta.id})">+ Aportar</button>
         </div>
+        ${listaMovs}
       </div>`;
   }).join('') : '<p class="vacio">Aún no tienes metas. Crea la primera arriba.</p>';
 }
@@ -665,16 +742,15 @@ document.getElementById('formDeuda').addEventListener('submit', e => {
   pintarDeudas();
 });
 
-function aportarDeuda(id) {
+async function aportarDeuda(id) {
   const txt = prompt('¿Cuánto vas a pagar de esta deuda? (en soles)');
   const monto = parseFloat(txt);
   if (!txt || isNaN(monto) || monto <= 0) return;
   const deuda = deudas.find(d => d.id === id);
   if (!deuda) return;
 
-  const metodoTxt = prompt('¿Con qué método? Escribe "Efectivo" o "Yape/Tarjeta"', METODOS[0]);
-  if (metodoTxt === null) return;
-  const metodo = METODOS.includes(unificar(metodoTxt.trim())) ? unificar(metodoTxt.trim()) : METODOS[0];
+  const metodo = await elegirMetodo();
+  if (!metodo) return;
 
   const mov = {
     id: String(Date.now()),
@@ -703,10 +779,22 @@ function pintarDeudas() {
   const cont = document.getElementById('deudasLista');
   if (!cont) return;
   cont.innerHTML = deudas.length ? deudas.map(deuda => {
-    const pagado = movimientos.filter(mv => mv.deudaId === deuda.id).reduce((s, mv) => s + mv.monto, 0);
+    const movsDeuda = movimientos.filter(mv => mv.deudaId === deuda.id).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const pagado = movsDeuda.reduce((s, mv) => s + mv.monto, 0);
     const pct = Math.round(pagado / deuda.objetivo * 100);
     const completa = pagado >= deuda.objetivo;
     const faltan = Math.max(0, deuda.objetivo - pagado);
+    const listaMovs = movsDeuda.length ? `
+      <div style="margin-top:10px; border-top:1px solid rgba(255,255,255,.08); padding-top:8px; display:flex; flex-direction:column; gap:6px;">
+        ${movsDeuda.map(mv => `
+          <div style="display:flex; justify-content:space-between; align-items:center; font-size:.85em; opacity:.85;">
+            <span>${mv.fecha} · ${soles(mv.monto)}${mv.metodo ? ' · ' + unificar(mv.metodo) : ''}</span>
+            <span>
+              <button onclick="editarMov('${mv.id}')" title="Editar" style="background:none; border:none; color:inherit; cursor:pointer;">✎</button>
+              <button onclick="eliminar('${mv.id}')" title="Eliminar" style="background:none; border:none; color:inherit; cursor:pointer;">×</button>
+            </span>
+          </div>`).join('')}
+      </div>` : '';
     return `
       <div class="pres meta">
         <div class="top">
@@ -722,12 +810,13 @@ function pintarDeudas() {
         <div class="acciones">
           <button class="aportar" onclick="aportarDeuda(${deuda.id})">+ Aportar</button>
         </div>
+        ${listaMovs}
       </div>`;
   }).join('') : '<p class="vacio">Aún no tienes deudas registradas. Agrega la primera arriba.</p>';
 }
 
 // ---------- Ahorro mensual (general, no ligado a una meta) ----------
-function configurarAhorroMensual() {
+async function configurarAhorroMensual() {
   const txt = prompt('¿Cuánto quieres ahorrar cada mes? (en soles, pon 0 para desactivar)', ahorroMensual.monto || '');
   if (txt === null) return;
   const monto = parseFloat(txt) || 0;
@@ -740,9 +829,8 @@ function configurarAhorroMensual() {
     return;
   }
 
-  const metodoTxt = prompt('¿Con qué método se descuenta? Escribe "Efectivo" o "Yape/Tarjeta"', ahorroMensual.metodo || METODOS[0]);
-  if (metodoTxt === null) return;
-  const metodo = METODOS.includes(unificar(metodoTxt.trim())) ? unificar(metodoTxt.trim()) : METODOS[0];
+  const metodo = await elegirMetodo();
+  if (!metodo) return;
 
   const diaTxt = prompt('¿Qué día del mes?', ahorroMensual.dia || 1);
   if (diaTxt === null) return;
@@ -803,14 +891,13 @@ function generarAhorroMensual() {
 }
 
 // Ahorro extra, fuera del automático, para cuando quieras guardar algo de más
-function agregarAhorroExtra() {
+async function agregarAhorroExtra() {
   const txt = prompt('¿Cuánto quieres ahorrar hoy, aparte del automático?');
   const monto = parseFloat(txt);
   if (!txt || isNaN(monto) || monto <= 0) return;
 
-  const metodoTxt = prompt('¿Con qué método? Escribe "Efectivo" o "Yape/Tarjeta"', ahorroMensual.metodo || METODOS[0]);
-  if (metodoTxt === null) return;
-  const metodo = METODOS.includes(unificar(metodoTxt.trim())) ? unificar(metodoTxt.trim()) : METODOS[0];
+  const metodo = await elegirMetodo();
+  if (!metodo) return;
 
   const mov = {
     id: String(Date.now()),
